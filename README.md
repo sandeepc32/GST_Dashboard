@@ -1,132 +1,106 @@
-# 📊 GST Revenue Forecasting Dashboard
+# India GST Revenue Forecasting Dashboard
 
-A Python-based interactive dashboard for GST revenue analytics, historical data exploration, and revenue forecasting using Machine Learning.
+India-only Streamlit dashboard for one-month-ahead Gross Domestic Revenue forecasting.
 
-## 🚀 Project Overview
+## Data convention and units
 
-The GST Revenue Forecasting Dashboard is designed to analyze historical GST collection data, explore relationships between tax variables, and generate future revenue forecasts using Linear Regression.
+The dashboard uses the `India_10Cr` sheet.
 
-The application provides an interactive interface built with Streamlit, allowing users to explore datasets, visualize trends, and evaluate forecasting results.
+- `Month`: month of the e-invoice indicators.
+- `Actual_Month`: revenue month represented by `Actual_tax`; it must equal `Month + 1`.
+- `Actual_tax`: Gross Domestic Revenue Amount, ₹ lakh crore.
+- `Outward_tax`, `Inward_tax`, `Difference_tax`: e-invoice indicators, ₹ lakh crore.
 
-## ✨ Features
+The workbook preserves source indicator values. `Difference_tax` is not recalculated from Outward minus Inward because the supplied India source contains rows where the values do not match exactly; its source definition should be confirmed before changing it.
 
-- **Overview:** Interactive dashboard for exploring GST revenue information.
-- **Dataset Explorer:** Load Excel workbooks and select individual worksheets.
-- **Revenue Analysis:** Explore historical GST trends and relationships between tax variables.
-- **Revenue Prediction:** Apply Linear Regression to forecast GST revenue.
-- **Model Evaluation:** Calculate regression performance metrics including R² Score, Mean Absolute Error (MAE), and Mean Squared Error (MSE).
-- **Interactive Visualizations:** Analyze data through Plotly, Matplotlib, and Seaborn.
+## Missing-value handling
 
-## 🛠️ Technology Stack
+The current workbook has a blank `Actual_tax` for May 2022. A narrowly scoped compatibility safeguard also treats a legacy zero for that same reporting month as missing; other zero values are not automatically changed.
 
-| Technology | Purpose |
-|---|---|
-| Python | Core programming language |
-| Streamlit | Interactive dashboard |
-| Pandas | Data manipulation |
-| NumPy | Numerical computation |
-| Scikit-learn | Machine Learning |
-| Plotly | Interactive visualizations |
-| Matplotlib | Data visualization |
-| Seaborn | Statistical visualization |
-| Excel | Dataset storage and input |
+## Forecasting approach
 
-## 🧠 Machine Learning Approach
+The engine compares seven approaches:
 
-The project uses **Linear Regression**, a supervised machine learning algorithm, for GST revenue forecasting.
+- **Indicator-only:** Linear Regression and Ridge Regression using the three e-invoice indicators.
+- **Hybrid:** Linear Regression and Ridge Regression using those indicators, the latest actual revenue known at forecast time, and target-month seasonality.
+- **Baselines:** previous actual, seasonal naïve (12-month), and expanding historical mean.
 
-The workflow involves:
+Each candidate is evaluated with expanding-window, one-step-ahead walk-forward predictions. The initial training window is 12 monthly pairs. Model selection is performed on an earlier chronological validation period; the latest 12 actual months are excluded from selection and reported as a separate holdout check. This reduces the risk of selecting and reporting a model on the exact same test period.
 
-1. Loading historical GST data from Excel workbooks.
-2. Preparing and processing the dataset.
-3. Exploring historical trends and relationships between tax variables.
-4. Applying Linear Regression for revenue prediction.
-5. Evaluating model performance using regression metrics.
-6. Presenting analytical results through interactive dashboard visualizations.
+The hybrid model only uses revenue already known at the forecast origin. For example, the October 2026 actual (₹1.59044 lakh crore) is available when forecasting November 2026 from October indicators. November actual revenue is never used as an input.
 
-### Model Evaluation
+## Validation results on the supplied workbook
 
-The application imports the following evaluation metrics:
+Dataset audit:
 
-- R² Score
-- Mean Absolute Error (MAE)
-- Mean Squared Error (MSE)
+- 55 workbook rows.
+- 53 aligned historical target pairs after excluding the documented May 2022 placeholder.
+- 1 current forecast candidate: October 2026 indicators for November 2026 revenue.
+- No missing calendar months or duplicate indicator months.
+- 29 one-step-ahead validation predictions per model.
+- 12 most-recent holdout predictions per model (November 2025–October 2026).
 
-These metrics help assess the model's performance against available historical data.
+### Earlier validation period (29 forecasts)
 
-## 📂 Project Structure
+| Model | MAE (₹ lakh crore) | WAPE |
+|---|---:|---:|
+| Indicator-only — Ridge Regression | 0.0998 | 7.34% |
+| Indicator-only — Linear Regression | 0.1152 | 8.47% |
+| Hybrid — Ridge Regression | 0.1172 | 8.63% |
+| Previous actual | 0.1176 | 8.65% |
+| Hybrid — Linear Regression | 0.1314 | 9.67% |
+| Seasonal naïve (12-month) | 0.1385 | 10.19% |
+| Expanding historical mean | 0.1557 | 11.45% |
 
-```text
-GST_Dashboard/
-│
-├── app.py
-├── app_old.py
-├── app_old1.py
-├── app_old2.py
-├── app_old3_latest.py
-├── app_old4.py
-│
-├── components/
-│
-├── modules/
-│   ├── __init__.py
-│   └── data_loader.py
-│
-├── data/
-│
-├── reports/
-│
-├── images/
-│
-├── sidebar.py
-├── style.py
-├── .gitignore
-└── README.md
-```
+Indicator-only Ridge is selected using this earlier validation period.
 
-## ⚙️ Installation & Setup
+### Separate latest-12-month holdout (12 forecasts)
 
-### 1. Clone the repository
+| Model | MAE (₹ lakh crore) | WAPE |
+|---|---:|---:|
+| Seasonal naïve (12-month) | 0.0821 | 5.75% |
+| Hybrid — Ridge Regression | 0.1214 | 8.51% |
+| Hybrid — Linear Regression | 0.1241 | 8.69% |
+| Expanding historical mean | 0.1458 | 10.21% |
+| Indicator-only — Ridge Regression | 0.1601 | 11.22% |
+| Previous actual | 0.1618 | 11.33% |
+| Indicator-only — Linear Regression | 0.1806 | 12.65% |
 
-```bash
-git clone https://github.com/sandeepc32/GST_Dashboard.git
-```
+### Interpretation and limitation
 
-### 2. Navigate to the project directory
+The earlier validation period selects Indicator-only Ridge, but the separate latest-12-month holdout shows that the seasonal-naïve baseline performed better. This is evidence of model instability and means the selected regression model should **not** be presented as consistently accurate or used as an operational GST estimate without further validation. The dashboard displays this warning when the selected model materially underperforms the best holdout alternative.
 
-```bash
-cd GST_Dashboard
-```
+This is a small monthly dataset. Backtest metrics are historical estimates, not guarantees of future accuracy. New actual values should be added as they become available, and forecasts should be monitored against simple baselines.
 
-### 3. Create a virtual environment
+### Current forecast candidate
 
-```bash
-python -m venv venv
-```
+- Source indicator month: October 2026
+- Forecast month: November 2026
+- Selected model from earlier validation: Indicator-only Ridge Regression
+- Forecast: approximately **₹1.5381 lakh crore**
+- Empirical historical error band: approximately **₹1.3874–₹1.6888 lakh crore**
+- October 2026 actual source: [GST Gross and Net Collections report (published November 2026)](https://tutorial.gst.gov.in/downloads/news/gst_revenue_report_final_for_publishing_oct_2026.pdf). The report's ₹1,59,044 crore is represented as 1.59044 lakh crore in the workbook.
 
-Activate it on Windows:
+The error band is based on historical absolute errors. It is not a formal statistical prediction interval or an official GST projection. Because the selected regression model underperformed the seasonal-naïve baseline in the recent holdout, this forecast must be treated as experimental.
 
-```bash
-venv\Scripts\activate
-```
+## Install and run
 
-### 4. Install dependencies
+1. Ensure `data/gst_input.xlsx` is present.
+2. Install dependencies:
 
-```bash
-pip install streamlit pandas numpy scikit-learn plotly matplotlib seaborn openpyxl
-```
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-### 5. Run the dashboard
+3. Run the dashboard:
 
-```bash
-streamlit run app.py
-```
+   ```bash
+   streamlit run app.py
+   ```
 
-The dashboard will open in your browser, usually at:
+The workbook loader also supports the `GST_EXCEL_FILE` environment variable as an override.
 
-```text
-http://localhost:8501
-```
+## Project structure
 
 ## 📊 Application Modules
 
