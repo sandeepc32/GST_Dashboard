@@ -5,7 +5,7 @@ An interactive Streamlit dashboard for exploring Indian GST revenue trends, anal
 **Built with:** Python · Pandas · NumPy · Scikit-learn · Streamlit · Plotly · Excel
 
 <!-- Add your deployed Streamlit URL here -->
-**Live Demo:** [Open Dashboard](YOUR_STREAMLIT_APP_URL)
+**Live Demo:** [Open Dashboard]((https://india-gst-dashboard.streamlit.app/))
 
 **Repository:** [GitHub – GST_Dashboard](https://github.com/sandeepc32/GST_Dashboard)
 
